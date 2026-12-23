@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError, type Directed, type PlanStep, type RiskReview } from '../api';
 import { Export, LineChart, type Series } from '../charts';
 import { signedPct } from '../analytics/format';
+import { Crew, DIRECTOR } from './Crew';
 import { Log } from './Log';
 import { notify } from '../notify';
 import { OVER, STAGES, useRun } from './run';
@@ -25,7 +26,7 @@ function action(s: PlanStep) {
 }
 
 /** The market director: you describe an event, it plans it, you approve, code runs it, the agent explains. */
-export function DirectorView({ ready }: { ready: boolean }) {
+export function DirectorView({ model }: { model: string | null }) {
   const [brief, setBrief] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,15 +45,16 @@ export function DirectorView({ ready }: { ready: boolean }) {
     <div className="agentview">
       <section className="panel ask">
         <h2>Describe an event</h2>
-        <p>A planner agent turns it into a timed plan for our own shares and the economy, and a risk officer agent reviews it. Nothing changes until you approve the plan. Our code then carries it out, measures every market, and puts everything back to normal at the end.</p>
+        <p>News, a policy change or a shock. In a sentence, the way a headline would put it.</p>
         <label className="wide">The event
           <textarea rows={2} maxLength={400} value={brief} placeholder={EXAMPLES[0]} onChange={(e) => setBrief(e.target.value)} disabled={active} />
         </label>
-        <div className="examples" role="group" aria-label="Examples">
+        <p className="hint" id="examples">Or start from one of these</p>
+        <div className="examples" role="group" aria-labelledby="examples">
           {EXAMPLES.map((x) => <button key={x} className="quiet" disabled={active} onClick={() => setBrief(x)}>{x}</button>)}
         </div>
         <div className="actions">
-          <button className="primary" disabled={!ready || active || sending} onClick={() => void act(async () => follow(await api.direct(brief.trim() || EXAMPLES[0])))}>
+          <button className="primary" disabled={active || sending} onClick={() => void act(async () => follow(await api.direct(brief.trim() || EXAMPLES[0])))}>
             {sending && !run ? 'Starting' : 'Plan the event'}
           </button>
           {run && !active && <button className="quiet" onClick={forget}>Clear result</button>}
@@ -61,21 +63,20 @@ export function DirectorView({ ready }: { ready: boolean }) {
         {lost && <p className="note">{lost}</p>}
       </section>
 
-      {run && (
-        <section className="panel work">
-          <div className="head">
-            <h2>Its work <span className={`stage ${run.stage.toLowerCase()}`}>{STAGES[run.stage]}</span></h2>
-            <p className="note">{run.tokens.toLocaleString('en-IN')} tokens</p>
-          </div>
-          <Log events={events} busy={run.stage === 'THINKING' || run.stage === 'DEBRIEFING'} />
-          {run.error && <p className="error" role="alert">{run.error}</p>}
-          {(run.stage === 'THINKING' || run.stage === 'RUNNING') && (
-            <button className="quiet" disabled={sending} onClick={() => void act(async () => refresh(await api.cancelRun(run.id) as typeof run))}>
-              {run.stage === 'RUNNING' ? 'Stop and put markets back' : 'Cancel planning'}
-            </button>
-          )}
-        </section>
-      )}
+      <section className="panel work">
+        <div className="head">
+          {run ? <h2>This run <span className={`stage ${run.stage.toLowerCase()}`}>{STAGES[run.stage]}</span></h2> : <h2>How a run goes</h2>}
+          <p className="note">{run ? `${run.tokens.toLocaleString('en-IN')} tokens` : model && `Thinking with ${model}`}</p>
+        </div>
+        <Crew stations={DIRECTOR} run={run} events={events} />
+        {run && <Log events={events} busy={run.stage === 'THINKING' || run.stage === 'DEBRIEFING'} />}
+        {run?.error && <p className="error" role="alert">{run.error}</p>}
+        {run && (run.stage === 'THINKING' || run.stage === 'RUNNING') && (
+          <button className="quiet" disabled={sending} onClick={() => void act(async () => refresh(await api.cancelRun(run.id) as typeof run))}>
+            {run.stage === 'RUNNING' ? 'Stop and put markets back' : 'Cancel planning'}
+          </button>
+        )}
+      </section>
 
       {run && plan && (
         <section className={`panel plan${run.stage === 'AWAITING_APPROVAL' ? ' awaiting' : ''}`}>

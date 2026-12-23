@@ -767,7 +767,7 @@ label.inline select { width: auto; min-width: 160px; }
 /* Portfolio mixes, and the quiet half of panel headings */
 .mixes { margin-top: 8px; }
 .mixes td:last-child { color: var(--quiet); }
-.head h2 span { margin-left: 8px; font: 400 14px var(--body, inherit); color: var(--quiet); letter-spacing: 0; }
+.head h2 span { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--quiet); letter-spacing: 0; }
 .mixes th, .mixes td { text-align: left; }
 @media (max-width: 700px) {
   .mixes tr { display: grid; gap: 2px; padding: 8px 0; }
@@ -778,7 +778,7 @@ label.inline select { width: auto; min-width: 160px; }
 .agentview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; min-width: 0; }
 .agentview > .panel:not(.ask):not(.work) { grid-column: 1 / -1; }
 .agentview .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
-.agentview .head h2 span:not(.stage) { margin-left: 8px; font: 400 14px var(--body, inherit); color: var(--quiet); letter-spacing: 0; }
+.agentview .head h2 span:not(.stage) { margin-left: 8px; font-size: 15px; font-weight: 400; color: var(--quiet); letter-spacing: 0; }
 .agentview .ask > p, .agentview .plan > p { color: var(--quiet); font-size: 14px; max-width: 70ch; text-wrap: pretty; }
 .agentview .ask > p { color: var(--quiet); }
 .agentview .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
@@ -791,7 +791,7 @@ label.inline select { width: auto; min-width: 160px; }
 .agentview .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .agentview .examples { display: flex; flex-wrap: wrap; gap: 8px; }
 .agentview .examples .quiet { min-height: 36px; height: auto; padding: 6px 12px; font-size: 14px; text-align: left; white-space: normal; }
-.agentview .stage { margin-left: 10px; padding: 3px 9px; border-radius: 6px; background: var(--well); font: 600 13px var(--body, inherit); letter-spacing: 0; vertical-align: 3px; }
+.agentview .stage { margin-left: 10px; padding: 3px 9px; border-radius: 6px; background: var(--well); font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0; vertical-align: 3px; }
 .agentview .stage.awaiting_approval { background: var(--yours); color: var(--ink); }
 .agentview .stage.done { background: var(--ink); color: var(--white); }
 .agentview .stage.failed { background: var(--alarm); color: var(--white); }
@@ -812,16 +812,13 @@ label.inline select { width: auto; min-width: 160px; }
 
 .agentview tr.chosen th, .agentview tr.chosen td { background: var(--white); }
 .agentview .tag { margin-left: 8px; padding: 1px 7px; border-radius: 5px; background: var(--yours); font-size: 12px; font-weight: 650; }
-.agentview .verdict .lead { font: 600 18px/1.45 var(--body, inherit); max-width: 80ch; text-wrap: pretty; }
+.agentview .verdict .lead { font-size: 18px; font-weight: 600; line-height: 1.45; max-width: 80ch; text-wrap: pretty; }
 .agentview .verdict.failed h2 { color: var(--alarm); }
 .agentview .plan.awaiting { box-shadow: inset 0 0 0 2px var(--yours); }
 .agentview .plan tr.done td { color: var(--quiet); }
 .agentview .debrief { display: grid; gap: 6px; padding: 14px 16px; border-radius: 12px; background: var(--white); }
 .agentview .debrief h3 { font-size: 15px; font-weight: 650; }
 .agentview .debrief p { max-width: 80ch; line-height: 1.55; text-wrap: pretty; }
-.agents .banner { padding: 14px 16px; border-radius: 12px; background: var(--white); font-size: 15px; line-height: 1.5; }
-.agents .banner code, .agents .intro code { padding: 1px 5px; border-radius: 4px; background: var(--well); font-size: 14px; }
-.agents .model { color: var(--quiet); }
 @media (max-width: 900px) {
   .agentview { grid-template-columns: minmax(0, 1fr); }
   .agentview .fields { grid-template-columns: minmax(0, 1fr); }
@@ -908,3 +905,66 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
   .notices { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .notices button { min-height: 40px; }
 }
+
+/* ---------- agents: the two workflows, and the stations of a run ---------- */
+.agents .intro p { max-width: 64ch; }
+.pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-width: 860px; padding: 4px; border-radius: 16px; background: var(--well); }
+.pick button {
+  display: grid; gap: 2px; align-content: start; padding: 12px 16px; border-radius: 12px; text-align: left;
+  transition: background-color var(--glide), transform var(--glide);
+}
+.pick button b { font-size: 17px; font-weight: 650; line-height: 1.3; }
+.pick button span { color: var(--quiet); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.pick button[aria-pressed='true'] { background: var(--white); }
+.pick button:active { transform: scale(.98); }
+@media (hover: hover) { .pick button:hover:not([aria-pressed='true']) { background: #d3d7d1; } }
+
+.agentview .field { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+.agentview .field > span small { margin-left: 6px; }
+.agentview .field .switch { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.agentview .split { display: grid; grid-template-columns: 7fr 3fr; gap: 2px; height: 8px; margin-top: 6px; }
+.agentview .split i { border-radius: 4px 2px 2px 4px; background: var(--well); }
+.agentview .split i + i { border-radius: 2px 4px 4px 2px; background: var(--ink); }
+.agentview .split-say { display: flex; justify-content: space-between; gap: 12px; max-width: none; color: var(--quiet); font-size: 13px; font-weight: 400; }
+.agentview .split-say span + span { text-align: right; color: var(--ink); font-weight: 550; }
+.agentview .hint { margin-bottom: -6px; font-size: 14px; font-weight: 550; }
+.agentview .ask { gap: 18px; }
+.agentview .work .agentlog { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+.crew { display: grid; margin: 0; padding: 4px 0 0; list-style: none; }
+.crew li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 14px; padding-bottom: 20px; }
+.crew li:last-child { padding-bottom: 0; }
+.crew li:not(:last-child)::before { content: ''; position: absolute; left: 13px; top: 32px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--line); }
+.crew .node { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--well); font-size: 13px; font-weight: 650; }
+.crew li > div { display: grid; gap: 2px; min-width: 0; padding-top: 3px; }
+.crew .name { font-weight: 650; }
+.crew .name small { margin-left: 6px; color: var(--quiet); font-size: 13px; font-weight: 450; }
+.crew .does { max-width: 56ch; color: var(--quiet); font-size: 14px; line-height: 1.45; }
+.crew .state { align-self: start; margin-top: 2px; padding: 2px 8px; border-radius: 6px; background: var(--well); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.crew[data-run] li { padding-bottom: 14px; }
+.crew[data-run] li:last-child { padding-bottom: 0; }
+.crew[data-run] li:not([data-state='working']):not([data-state='stopped']) .does { display: none; } /* only the station at work explains itself */
+.crew li[data-state='waiting'] .name { color: var(--quiet); }
+.crew li[data-state='done'] .node { background: var(--ink); color: var(--white); }
+.crew li[data-state='done']::before { background: var(--ink); }
+.crew li[data-state='working'] .node { background: var(--white); box-shadow: inset 0 0 0 2px var(--ink); }
+.crew li[data-state='working'] .node::after {
+  content: ''; position: absolute; inset: -5px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); opacity: 0;
+  animation: station 1.8s cubic-bezier(.22, 1, .36, 1) infinite;
+}
+.crew li[data-state='working'][data-who='you'] .node { background: var(--yours); box-shadow: none; }
+.crew li[data-state='working'] .state { background: var(--ink); color: var(--white); }
+.crew li[data-state='working'] .state.yours { background: var(--yours); color: var(--ink); }
+.crew li[data-state='stopped'] .node { background: var(--white); box-shadow: inset 0 0 0 2px var(--alarm); color: var(--alarm); }
+.crew li[data-state='stopped'] .state { background: var(--alarm); color: var(--white); }
+@keyframes station { from { opacity: .55; transform: scale(.86); } to { opacity: 0; transform: scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .crew li[data-state='working'] .node::after { animation: none; } }
+@media (max-width: 560px) {
+  .pick button span { display: none; }
+  .pick button { padding: 10px 12px; min-height: 48px; align-content: center; }
+  .pick button b { font-size: 15px; }
+}
+.agentview .plan th, .agentview .plan td { text-align: left; vertical-align: top; }
+.agentview .plan td:first-child { width: 1%; white-space: nowrap; }
+.agentview .plan td:last-child, .agentview .plan th:last-child { text-align: right; }
+.agentview .plan td:first-child { padding-left: 0; }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError, type Finding, type Instrument } from '../api';
 import { Export, LineChart, ScatterChart } from '../charts';
 import { pct, signedPct } from '../analytics/format';
+import { Crew, RESEARCH } from './Crew';
 import { AGENTS, Log } from './Log';
 import { OVER, STAGES, useRun } from './run';
 
@@ -14,7 +15,7 @@ type Period = keyof typeof PERIODS;
 const DEFAULT_GOAL = 'Beat buying and holding, with a fall of at most 10%.';
 
 /** The strategy researcher: you set the question, it runs the experiments, code judges the answer on hidden data. */
-export function Research({ instruments, ready }: { instruments: Instrument[]; ready: boolean }) {
+export function Research({ instruments, model }: { instruments: Instrument[]; model: string | null }) {
   const [symbol, setSymbol] = useState(instruments.find((i) => i.symbol === 'TCS')?.symbol ?? instruments[0]?.symbol ?? '');
   const [period, setPeriod] = useState<Period>('ONE_YEAR');
   const [goal, setGoal] = useState('');
@@ -42,21 +43,22 @@ export function Research({ instruments, ready }: { instruments: Instrument[]; re
     <div className="agentview">
       <section className="panel ask">
         <h2>Ask for a strategy</h2>
-        <p>A researcher agent forms ideas, tests them on real past prices and learns from each result. A skeptic agent reviews its choice and can send it back. Both only ever see the first 70% of the history; our code, not the agents, judges the final choice on the hidden 30%.</p>
+        <p>Pick a market, how much history to use and what a good rule means to you.</p>
         <div className="fields">
-          <label>Market
+          <label className="wide">Market
             <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={active}>
               {instruments.map((i) => <option key={i.symbol} value={i.symbol}>{i.symbol}{i.name ? `, ${i.name}` : ''}</option>)}
             </select>
           </label>
           <div className="field wide">
-            <span id="period">History</span>
+            <span id="period">History <small>{PERIODS[period].bars}</small></span>
             <div className="switch" role="group" aria-labelledby="period">
               {(Object.keys(PERIODS) as Period[]).map((p) => (
                 <button key={p} aria-pressed={p === period} onClick={() => setPeriod(p)} disabled={active}>{PERIODS[p].name}</button>
               ))}
             </div>
-            <small>{PERIODS[period].bars}</small>
+            <div className="split" aria-hidden><i /><i /></div>
+            <p className="split-say"><span>The agents research on the first 70%</span><span>The last 30% stays hidden</span></p>
           </div>
           <label className="wide">Goal
             <textarea rows={2} maxLength={300} value={goal} placeholder={DEFAULT_GOAL} onChange={(e) => setGoal(e.target.value)} disabled={active} />
@@ -67,7 +69,7 @@ export function Research({ instruments, ready }: { instruments: Instrument[]; re
           </label>
         </div>
         <div className="actions">
-          <button className="primary" disabled={!ready || active || sending || !symbol} onClick={() => void start()}>{sending ? 'Starting' : 'Start research'}</button>
+          <button className="primary" disabled={active || sending || !symbol} onClick={() => void start()}>{sending ? 'Starting' : 'Start research'}</button>
           {active && <button className="quiet" onClick={() => void cancel()}>Cancel research</button>}
           {run && !active && <button className="quiet" onClick={forget}>Clear result</button>}
         </div>
@@ -75,16 +77,15 @@ export function Research({ instruments, ready }: { instruments: Instrument[]; re
         {lost && <p className="note">{lost}</p>}
       </section>
 
-      {run && (
-        <section className="panel work">
-          <div className="head">
-            <h2>Its work <span className={`stage ${run.stage.toLowerCase()}`}>{STAGES[run.stage]}</span></h2>
-            <p className="note">{run.tokens.toLocaleString('en-IN')} tokens</p>
-          </div>
-          <Log events={events} busy={run.stage === 'THINKING'} />
-          {run.error && <p className="error" role="alert">{run.error}</p>}
-        </section>
-      )}
+      <section className="panel work">
+        <div className="head">
+          {run ? <h2>This run <span className={`stage ${run.stage.toLowerCase()}`}>{STAGES[run.stage]}</span></h2> : <h2>How a run goes</h2>}
+          <p className="note">{run ? `${run.tokens.toLocaleString('en-IN')} tokens` : model && `Thinking with ${model}`}</p>
+        </div>
+        <Crew stations={RESEARCH} run={run} events={events} />
+        {run && <Log events={events} busy={run.stage === 'THINKING'} />}
+        {run?.error && <p className="error" role="alert">{run.error}</p>}
+      </section>
 
       {run && <Trials run={run.result} events={events.filter((e) => e.type === 'trial').map((e) => e.data as Finding['trials'][number])} />}
 
