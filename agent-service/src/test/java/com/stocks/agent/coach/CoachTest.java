@@ -62,7 +62,7 @@ class CoachTest {
         when(exchange.triggers(anyString())).thenReturn(List.of());
         when(exchange.myOptions(anyString())).thenThrow(new IllegalStateException("options-service is down"));
         when(exchange.strategies(anyString())).thenReturn(List.of());
-        when(exchange.instruments()).thenReturn(List.of(new Exchange.Instrument("TCS", "Tata Consultancy Services", null)));
+        when(exchange.instruments(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of(new Exchange.Instrument("TCS", "Tata Consultancy Services", null)));
         String bad = """
                 {"proposal":{"skills":[{"name":"wait at your own price","teaches":"Limit orders.","reason":"You only use market orders.",
                  "steps":[{"text":"Open the ticket","page":"ticket"}],"goal":{"kind":"LIMIT_ORDER","count":50}}]}}""";

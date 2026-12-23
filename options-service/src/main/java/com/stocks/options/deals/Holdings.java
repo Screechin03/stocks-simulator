@@ -86,7 +86,7 @@ public class Holdings {
                 return;
             }
             OptionalLong underlying = spot.last(c.underlying());
-            Long value = underlying.isEmpty() ? null : h[0] * Dealer.quote(c, underlying.getAsLong(), now, economy.now()).bid();
+            Long value = underlying.isEmpty() ? null : h[0] * Dealer.quote(c, underlying.getAsLong(), now, economy.now(trader)).bid();
             State state = now.isBefore(c.expiry().minus(Desk.CLOSES_BEFORE)) ? State.OPEN : State.CLOSED;
             positions.add(new Position(name, h[0], h[1], c.expiry(), state, value, null));
         });

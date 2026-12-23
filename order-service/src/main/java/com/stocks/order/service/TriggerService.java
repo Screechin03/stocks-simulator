@@ -65,7 +65,7 @@ public class TriggerService {
 
     /** @param lower rupees, or null. @param upper rupees, or null. */
     public Trigger create(String traderId, String rawSymbol, Side side, Purpose purpose, long quantity, BigDecimal lower, BigDecimal upper) {
-        Instrument instrument = instruments.require(rawSymbol);
+        Instrument instrument = instruments.require(rawSymbol, traderId);
         OrderService.validatePurpose(marketOrder(instrument.symbol(), side, purpose, quantity));
         Prices prices = validate(instrument, quantity, lower, upper);
         if (triggers.countWaiting(traderId) >= MAX_WAITING) {

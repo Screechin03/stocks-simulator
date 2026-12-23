@@ -62,7 +62,7 @@ public class Director {
 
     public Run plan(String owner, String token, String brief) {
         if (brief == null || brief.isBlank() || brief.length() > 400) throw new IllegalArgumentException("describe the event in 1 to 400 characters");
-        List<Exchange.Instrument> ours = ours();
+        List<Exchange.Instrument> ours = ours(token);
         ChatModel model = brain.get();
         Run run = runs.start(owner, Run.Kind.DIRECTOR);
         run.result(new Directed(brief.strip(), null, null, Map.of(), List.of(), null, List.of()));
@@ -118,7 +118,7 @@ public class Director {
     private void perform(Run run, String token) {
         Directed d = (Directed) run.result();
         Plan plan = d.plan();
-        List<Exchange.Instrument> ours = ours();
+        List<Exchange.Instrument> ours = ours(token);
         Map<String, List<double[]>> prices = new ConcurrentHashMap<>();
         ours.forEach(i -> prices.put(i.symbol(), new CopyOnWriteArrayList<>()));
         long start = clock.millis();
@@ -248,8 +248,9 @@ public class Director {
                 + plan.expectation() + "\n\nWhat was measured:\n" + seen + "\n\n" + whole;
     }
 
-    private List<Exchange.Instrument> ours() {
-        return exchange.instruments().stream().filter(Exchange.Instrument::ours).toList();
+    /** The learner's own copies of our shares: a plan moves their markets and nobody else's. */
+    private List<Exchange.Instrument> ours(String token) {
+        return exchange.instruments(token).stream().filter(Exchange.Instrument::ours).toList();
     }
 
     private static double or(Double v, double otherwise) {

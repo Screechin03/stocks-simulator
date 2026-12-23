@@ -4,6 +4,7 @@ import com.stocks.contracts.OrderCommand.CancelOrder;
 import com.stocks.contracts.OrderCommand.NewOrder;
 import com.stocks.contracts.OrderType;
 import com.stocks.contracts.Side;
+import com.stocks.contracts.Personal;
 import com.stocks.order.config.ExchangeProperties;
 import com.stocks.order.config.ExchangeProperties.PriceBand;
 import com.stocks.order.domain.OrderRecord;
@@ -149,6 +150,17 @@ class OrderServiceTest {
         sweeper().sweep();
         assertEquals(List.of(ledger.holds.getFirst().orderId()), ledger.released,
                 "compensation: money reserved for an order that doesn't exist must be given back");
+    }
+
+    @Test
+    void eachTraderTradesTheirOwnCopyOfAPracticeShareAndNobodyElses() {
+        String alices = Personal.symbol("RELIANCE", "alice");
+        OrderRecord o = service.place("alice", limit(Side.BUY, alices.toLowerCase(), "2500", 1));
+        assertEquals(alices, o.symbol(), "its own book, within the share's band");
+        assertThrows(OrderRejectedException.class, () -> service.place("bob", limit(Side.BUY, alices, "2500", 1)),
+                "someone else's copy looks like a market that doesn't exist");
+        assertEquals(alices, service.place("bot-maker", limit(Side.SELL, alices, "2500", 1)).symbol(), "the bots make the market");
+        assertThrows(OrderRejectedException.class, () -> service.place("alice", limit(Side.BUY, alices, "1999.95", 1)), "the band still holds");
     }
 
     @Test

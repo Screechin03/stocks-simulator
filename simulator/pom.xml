@@ -14,6 +14,16 @@
   <artifactId>simulator</artifactId>
 
   <dependencies>
+    <!-- Verifies JWTs: the sandbox must know WHO turns a dial, to let them turn only their own -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+    </dependency>
+    <!-- Personal: whose copy of a practice share a symbol is -->
+    <dependency>
+      <groupId>com.stocks</groupId>
+      <artifactId>contracts</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>

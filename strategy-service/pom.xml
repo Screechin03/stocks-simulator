@@ -14,6 +14,11 @@
   <artifactId>strategy-service</artifactId>
 
   <dependencies>
+    <!-- Personal: whose copy of a practice share a symbol is -->
+    <dependency>
+      <groupId>com.stocks</groupId>
+      <artifactId>contracts</artifactId>
+    </dependency>
     <dependency>
       <!-- The real matching engine, as a library. That works because it is plain Java: no Spring, no Kafka, no clock. -->
       <groupId>com.stocks</groupId>

@@ -14,12 +14,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.stocks.contracts.Personal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+
 import java.util.List;
+import java.util.Optional;
 
 /**
  * "Drag the price": changes what the market maker believes, nothing else. The price then moves because of real orders
  * and real trades in the engine, and it takes every player's resting orders on the way with it.
- * There is one market, shared by everyone who plays.
+ *
+ * Each trader steers only their own copies of the house stocks (see Personal). Someone else's copy answers 404, the
+ * same as a market that doesn't exist; real markets can be read by all and steered by nobody.
  */
 @RestController
 @RequestMapping("/api/sandbox")
@@ -38,6 +45,22 @@ class SandboxController {
     record Push(long price) {
     }
 
+    /** @param tag what the trader's copies end with, so the web app can show TCS~K3F9A2X as TCS */
+    record Mine(String tag, List<String> symbols) {
+    }
+
+    /** Opens (or keeps open) the caller's own markets. The web app calls it on start and every few minutes. */
+    @PostMapping("/mine")
+    Mine mine(@AuthenticationPrincipal Jwt jwt) {
+        return new Mine(Personal.tag(jwt.getSubject()), simulator.open(jwt.getSubject()));
+    }
+
+    /** A shared market, or the caller's own copy. Never someone else's. */
+    private Optional<Market> visible(Jwt jwt, String symbol) {
+        simulator.touch(jwt.getSubject());
+        return simulator.find(symbol).filter(m -> m.owner() == null || m.owner().equals(jwt.getSubject()));
+    }
+
     /** follows = a real market: its dials can't be changed. */
     record Settings(String symbol, long target, boolean follows, Dials dials) {
     }
@@ -46,32 +69,38 @@ class SandboxController {
     }
 
     @GetMapping("/{symbol}/dials")
-    ResponseEntity<Settings> dials(@PathVariable String symbol) {
-        return ResponseEntity.of(simulator.find(symbol).map(SandboxController::settings));
+    ResponseEntity<Settings> dials(@AuthenticationPrincipal Jwt jwt, @PathVariable String symbol) {
+        return ResponseEntity.of(visible(jwt, symbol).map(SandboxController::settings));
     }
 
     /** Shared by everyone who plays, like the price. */
     @PutMapping("/{symbol}/dials")
-    ResponseEntity<?> setDials(@PathVariable String symbol, @RequestBody Dials dials) {
-        return change(symbol, m -> m.fair().setDials(dials));
+    ResponseEntity<?> setDials(@AuthenticationPrincipal Jwt jwt, @PathVariable String symbol, @RequestBody Dials dials) {
+        return change(jwt, symbol, m -> m.fair().setDials(dials));
     }
 
     /** -20 to 20 percent at once. */
     @PostMapping("/{symbol}/shock")
-    ResponseEntity<?> shock(@PathVariable String symbol, @RequestBody Shock shock) {
+    ResponseEntity<?> shock(@AuthenticationPrincipal Jwt jwt, @PathVariable String symbol, @RequestBody Shock shock) {
         if (!(Math.abs(shock.percent()) <= 20) || shock.percent() == 0) {
             return ResponseEntity.badRequest().body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
                     "A shock is between -20 and 20 percent, and not 0."));
         }
-        return change(symbol, m -> m.fair().jump(shock.percent() / 100));
+        return change(jwt, symbol, m -> m.fair().jump(shock.percent() / 100));
     }
 
-    private ResponseEntity<?> change(String symbol, java.util.function.Consumer<Market> change) {
-        if (simulator.find(symbol).filter(m -> m.fair().follows()).isPresent()) {
+    /** Only your own copy changes. A shared practice share would change for everyone, so it can't be steered either. */
+    private ResponseEntity<?> change(Jwt jwt, String symbol, java.util.function.Consumer<Market> change) {
+        Optional<Market> market = visible(jwt, symbol);
+        if (market.filter(m -> m.fair().follows()).isPresent()) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                     symbol + " follows the real market. Its behaviour comes from there."));
         }
-        return ResponseEntity.of(simulator.find(symbol).map(m -> {
+        if (market.filter(m -> m.owner() == null).isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                    symbol + " is shared. Change your own copy of it instead."));
+        }
+        return ResponseEntity.of(market.map(m -> {
             change.accept(m);
             return settings(m);
         }));
@@ -91,20 +120,17 @@ class SandboxController {
     }
 
     @GetMapping
-    List<Target> targets() {
-        return simulator.all().stream().map(SandboxController::view).toList();
+    List<Target> targets(@AuthenticationPrincipal Jwt jwt) {
+        simulator.touch(jwt.getSubject());
+        // The real markets and your copies. Not the practice shares themselves: the web app shows your copy as TCS.
+        return simulator.all().stream().filter(m -> m.owner() == null ? m.fair().follows() : m.owner().equals(jwt.getSubject()))
+                .map(SandboxController::view).toList();
     }
 
     @PostMapping("/{symbol}")
-    ResponseEntity<?> push(@PathVariable String symbol, @RequestBody Push push) {
-        if (simulator.find(symbol).filter(m -> m.fair().follows()).isPresent()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                    symbol + " follows the real market. Nobody can push that one."));
-        }
-        return ResponseEntity.of(simulator.find(symbol).map(m -> {
-            m.fair().setTarget(push.price());
-            return view(m);
-        }));
+    ResponseEntity<?> push(@AuthenticationPrincipal Jwt jwt, @PathVariable String symbol, @RequestBody Push push) {
+        ResponseEntity<?> changed = change(jwt, symbol, m -> m.fair().setTarget(push.price()));
+        return changed.getStatusCode().is2xxSuccessful() ? ResponseEntity.of(simulator.find(symbol).map(SandboxController::view)) : changed;
     }
 
     private static Target view(Market m) {

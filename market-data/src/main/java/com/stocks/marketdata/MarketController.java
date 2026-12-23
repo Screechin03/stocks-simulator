@@ -1,5 +1,7 @@
 package com.stocks.marketdata;
 
+import com.stocks.contracts.Personal;
+import java.util.Optional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +28,8 @@ class MarketController {
                 || limit < 1 || limit > 1000) {
             return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.of(markets.find(symbol).map(m -> m.candles(seconds, limit)));
+        // A trader's copy that hasn't traded yet (it opened a moment ago) has no candles: that's an empty list, not "no such market".
+        return ResponseEntity.of(markets.find(symbol).map(m -> m.candles(seconds, limit))
+                .or(() -> Personal.wellFormed(symbol) ? Optional.of(List.of()) : Optional.empty()));
     }
 }

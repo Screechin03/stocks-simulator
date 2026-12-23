@@ -71,7 +71,7 @@ public class OrderService {
      * @param save    step 3. A trigger saves a little more in the same transaction.
      */
     OrderRecord place(String traderId, PlaceOrderCommand cmd, long orderId, BiConsumer<OrderRecord, OrderCommand> save) {
-        Instrument instrument = instruments.require(cmd.symbol());
+        Instrument instrument = instruments.require(cmd.symbol(), traderId);
         String symbol = instrument.symbol();
         instruments.validQuantity(cmd.quantity());
         validatePurpose(cmd);

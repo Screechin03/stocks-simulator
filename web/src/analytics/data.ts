@@ -1,8 +1,10 @@
 import type { Candle } from '../market';
+import { outward, whenReady } from '../personal';
 import { returns } from '../quant';
 
 export async function candles(symbol: string, seconds: number, limit: number) {
-  const r = await fetch(`/api/market/${symbol}/candles?seconds=${seconds}&limit=${limit}`).catch(() => null);
+  await whenReady(); // your copy of TCS must be known first: see personal.ts
+  const r = await fetch(`/api/market/${outward(symbol)}/candles?seconds=${seconds}&limit=${limit}`).catch(() => null);
   return r?.ok ? ((await r.json()) as Candle[]) : [];
 }
 

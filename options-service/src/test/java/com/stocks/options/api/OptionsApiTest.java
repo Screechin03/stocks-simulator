@@ -112,9 +112,9 @@ class OptionsApiTest {
         m.invoke(target);
     }
 
-    /** A nervous market and a higher rate both make a call dearer. Shared by everyone, so it is put back afterwards. */
+    /** A nervous market and a higher rate both make a call dearer, on the board of whoever set them and nobody else's. */
     @Test
-    void theEconomyChangesEveryPrice() throws Exception {
+    void theEconomyChangesEveryPriceForTheOneWhoSetIt() throws Exception {
         long calm = Long.parseLong(mvc.perform(get("/api/options/board").with(jwt())).andReturn().getResponse().getContentAsString()
                 .replaceAll("(?s).*?\"calls\":\\[\\[.*?\"mid\":(\\d+).*", "$1"));
         try {
@@ -123,6 +123,8 @@ class OptionsApiTest {
             mvc.perform(get("/api/options/board").with(jwt()))
                     .andExpect(jsonPath("$.rate").value(0.12))
                     .andExpect(jsonPath("$.calls[0][0].mid").value(org.hamcrest.Matchers.greaterThan((int) calm)));
+            mvc.perform(get("/api/options/board").with(jwt().jwt(j -> j.subject("someone-else"))))
+                    .andExpect(jsonPath("$.rate").value(0.065));
             mvc.perform(put("/api/options/economy").with(jwt()).contentType(MediaType.APPLICATION_JSON).content("{\"rate\":0.5,\"fear\":1}"))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("The rate must be between 0% and 20%."));
         } finally {

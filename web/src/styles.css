@@ -460,7 +460,21 @@ input[type='range']:active::-webkit-slider-thumb { transform: scale(1.12); }
 .login section { position: relative; z-index: 2; padding: 32px 24px 32px clamp(24px, 4.5vw, 72px); }
 .login h1 { font: 720 124px/.86 var(--display); letter-spacing: -.055em; transform: rotate(-5deg); transform-origin: left bottom; }
 .lead { font-size: 19px; line-height: 1.45; margin: 26px 0 28px; max-width: 30ch; text-wrap: pretty; }
-.login form { display: grid; gap: 16px; margin-bottom: 18px; }
+.login form { display: grid; gap: 12px; margin-bottom: 20px; }
+.login .which { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-bottom: 20px; }
+.login .which button { min-height: 40px; }
+.login .entry { display: grid; gap: 6px; }
+.login .entry > label, .login .label-row { font-weight: 550; }
+.login .label-row { display: flex; justify-content: space-between; align-items: baseline; }
+.login .label-row .link { font-size: 14px; color: var(--quiet); }
+.login .says { min-height: 20px; font-size: 14px; line-height: 20px; color: var(--quiet); } /* kept tall when empty: the form doesn't jump */
+.login .says.error { color: var(--alarm); font-weight: 550; }
+.login input[aria-invalid='true'] { border-color: var(--alarm); box-shadow: inset 0 0 0 1px var(--alarm); }
+.login .primary { min-height: 48px; }
+.login .primary[aria-busy='true']::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+.yours-list { display: grid; gap: 8px; max-width: 46ch; font-size: 15px; line-height: 1.45; color: var(--quiet); text-wrap: pretty; }
+.yours-list b { color: var(--ink); font-weight: 600; }
 .notice { background: var(--plate); padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; text-wrap: pretty; }
 .login .demo .waiting { left: 460px; }
 
@@ -521,6 +535,7 @@ input[type='range']:active::-webkit-slider-thumb { transform: scale(1.12); }
   .login section { padding: 28px 24px 0; }
   .desk .scene { bottom: 150px; }
   .login h1 { font-size: 84px; }
+  .login section { padding-bottom: 8px; }
   .lead { margin: 18px 0 20px; }
 }
 @media (prefers-reduced-motion: reduce) {

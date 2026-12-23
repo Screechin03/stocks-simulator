@@ -97,8 +97,10 @@ public class Researcher {
         if (r.tries() < 3 || r.tries() > 12) throw new IllegalArgumentException("tries must be between 3 and 12");
         String goal = r.goal() == null || r.goal().isBlank() ? DEFAULT_GOAL : r.goal().strip();
         if (goal.length() > 300) throw new IllegalArgumentException("the goal must be at most 300 characters");
-        Exchange.Instrument market = exchange.instruments().stream().filter(i -> i.symbol().equals(r.symbol())).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("there is no market called " + r.symbol()));
+        // Research is about a company's real past. A learner's copy (TCS~K3F9A2X) has the same past as TCS itself.
+        String symbol = r.symbol() == null ? "" : r.symbol().split("~")[0];
+        Exchange.Instrument market = exchange.instruments().stream().filter(i -> i.symbol().equals(symbol)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("there is no market called " + symbol));
         return new Task(market, r.period(), goal, r.tries());
     }
 

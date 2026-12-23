@@ -84,13 +84,13 @@ class OptionsController {
     }
 
     @GetMapping("/board")
-    Board board(@RequestParam(defaultValue = "NIFTY50") String underlying) {
+    Board board(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "NIFTY50") String underlying) {
         if (!underlyings.has(underlying)) throw new Desk.Bad("there are no options on " + underlying);
         long price = spot.last(underlying).orElseThrow(() -> new Desk.NoPrice(underlying));
         Instant now = clock.instant();
         List<Expiry> expiries = Calendar.expiries(now);
         List<Long> strikes = Calendar.strikes(price, underlyings.step(underlying));
-        Economy.Conditions conditions = economy.now();
+        Economy.Conditions conditions = economy.now(jwt.getSubject());
         return new Board(underlying, price, conditions.rate(), Desk.CLOSES_BEFORE.toSeconds(), true, expiries, strikes,
                 grid(underlying, Kind.CALL, expiries, strikes, price, now, conditions), grid(underlying, Kind.PUT, expiries, strikes, price, now, conditions));
     }
@@ -102,14 +102,14 @@ class OptionsController {
     }
 
     @GetMapping("/economy")
-    Economy.Conditions economy() {
-        return economy.now();
+    Economy.Conditions economy(@AuthenticationPrincipal Jwt jwt) {
+        return economy.now(jwt.getSubject());
     }
 
-    /** Shared by everyone who plays. Prices on the board change at once; deals already made keep their price. */
+    /** Yours alone. Prices on your board change at once; deals already made keep their price. */
     @PutMapping("/economy")
-    Economy.Conditions setEconomy(@RequestBody Settings settings) {
-        return economy.set(new Economy.Conditions(settings.rate(), settings.fear())); // checked here: see ApiExceptionHandler
+    Economy.Conditions setEconomy(@AuthenticationPrincipal Jwt jwt, @RequestBody Settings settings) {
+        return economy.set(jwt.getSubject(), new Economy.Conditions(settings.rate(), settings.fear())); // checked here: see ApiExceptionHandler
     }
 
     /** Plain numbers: checking them while reading the body would only produce a vague "failed to read request". */
@@ -117,12 +117,12 @@ class OptionsController {
     }
 
     @GetMapping("/quote")
-    Quote quote(@RequestParam String contract) {
-        return desk.quote(desk.contract(contract));
+    Quote quote(@AuthenticationPrincipal Jwt jwt, @RequestParam String contract) {
+        return desk.quote(jwt.getSubject(), desk.contract(contract));
     }
 
     @GetMapping("/scenarios")
-    Scenarios scenarios(@RequestParam String contract) {
+    Scenarios scenarios(@AuthenticationPrincipal Jwt jwt, @RequestParam String contract) {
         Contract c = desk.contract(contract);
         long price = spot.last(c.underlying()).orElseThrow(() -> new Desk.NoPrice(c.underlying()));
         Instant now = clock.instant();
@@ -131,7 +131,7 @@ class OptionsController {
         Duration left = Duration.between(now, c.expiry());
         List<Instant> times = IntStream.range(0, TIMES)
                 .mapToObj(i -> left.isNegative() ? c.expiry() : now.plus(left.multipliedBy(i).dividedBy(TIMES - 1))).toList();
-        Economy.Conditions economy = this.economy.now();
+        Economy.Conditions economy = this.economy.now(jwt.getSubject());
         List<List<Long>> values = times.stream().map(t -> {
             double years = Dealer.years(t, c.expiry());
             return prices.stream().map(s -> Math.round(BlackScholes.price(c.kind(), s, c.strikePaise(), years, economy.rate(),

@@ -1,4 +1,6 @@
-/** source: the real index or share it follows. null = our own market, which anybody can push. */
+import { inward, outwardBody, outwardPath, whenReady, type Mine } from './personal';
+
+/** source: the real index or share it follows. null = a practice share; you trade your own copy of it (personal.ts). */
 export interface Instrument { symbol: string; name: string | null; source: string | null; lower: number; upper: number; tickSize: number }
 export interface Position { symbol: string; available: number; held: number; cost: number }
 /** NORMAL = your own shares. SHORT = borrowed and sold. COVER = bought back to return borrowed ones. */
@@ -158,6 +160,9 @@ export interface SkillProfile { skills: Skill[]; done: number; total: number; co
 export const onExpired = { run: () => {} };
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (path.startsWith('/api/') && path !== MINE) await whenReady();
+  path = outwardPath(path); // your copy of TCS is TCS~K3F9A2X to the server: see personal.ts
+  body = outwardBody(body);
   const token = session.load()?.accessToken;
   let response: Response;
   try {
@@ -174,11 +179,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (response.ok) {
     const text = await response.text();
-    return (text ? JSON.parse(text) : undefined) as T;
+    return inward(text ? JSON.parse(text) : undefined) as T;
   }
   if (response.status === 401 && !path.startsWith('/auth/')) onExpired.run();
   // Every service answers errors as RFC 9457 problem details, so `detail` is written for people.
-  const problem = await response.json().catch(() => null);
+  const problem = inward(await response.json().catch(() => null));
   throw new ApiError(response.status, problem?.detail ?? 'The exchange didn\u2019t answer. Try again in a moment.', problem);
 }
 
@@ -186,7 +191,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 const time = (q: Record<string, string | number>) =>
   new URLSearchParams(Object.entries(q).map(([k, v]) => [k, typeof v === 'number' ? new Date(v).toISOString() : v]));
 
+const MINE = '/api/sandbox/mine';
+
 export const api = {
+  /** Opens your own markets, or keeps them open: they stop after 30 minutes without a sign of you. */
+  mine: () => call<Mine>('POST', MINE),
   register: (username: string, password: string) => call<Session>('POST', '/auth/register', { username, password }),
   login: (username: string, password: string) => call<Session>('POST', '/auth/login', { username, password }),
   instruments: () => call<Instrument[]>('GET', '/api/instruments'),

@@ -1,5 +1,6 @@
 package com.stocks.strategy.api;
 
+import com.stocks.contracts.Personal;
 import com.stocks.strategy.Rule;
 import com.stocks.strategy.Rule.BadRule;
 import com.stocks.strategy.live.Exchange;
@@ -65,7 +66,8 @@ class LiveController {
         r.rule().check();
         if (!LENGTHS.contains(r.seconds())) throw new BadRule("a bar must last 5, 30 or 120 seconds");
         String symbol = exchange.find(r.symbol())
-                .orElseThrow(() -> new BadRule("There is no market called " + r.symbol() + ".")).symbol();
+                .filter(l -> Personal.mayTrade(jwt.getSubject(), l.symbol())) // someone else's copy doesn't exist for you
+                .orElseThrow(() -> new BadRule("There is no market called " + Personal.base(r.symbol()) + ".")).symbol();
         if (store.countRunning(jwt.getSubject()) >= MAX_RUNNING) {
             throw new BadRule("At most " + MAX_RUNNING + " can run at the same time. Stop one first.");
         }

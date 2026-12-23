@@ -1,6 +1,12 @@
 spring:
   application:
     name: simulator
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8084/.well-known/jwks.json
+          issuer-uri: stocks-auth
   task:
     scheduling:
       pool:

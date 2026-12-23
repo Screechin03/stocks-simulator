@@ -1,10 +1,13 @@
 package com.stocks.options.market;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
 /**
- * The conditions every option is priced in, as a player has set them. Shared by everyone who plays, like the market.
- * One field that is swapped as a whole: a reader always sees a rate and a fear that were set together.
+ * The conditions options are priced in, as each player has set them for themselves: one learner raising the rate
+ * reprices their own board and nobody else's. Each trader's conditions are one value swapped as a whole, so a reader
+ * always sees a rate and a fear that were set together. Kept in memory: a restart puts everyone back to normal.
  */
 @Component
 public class Economy {
@@ -24,14 +27,15 @@ public class Economy {
         }
     }
 
-    private volatile Conditions now = Conditions.NORMAL;
+    private final Map<String, Conditions> byTrader = new ConcurrentHashMap<>();
 
-    public Conditions now() {
-        return now;
+    public Conditions now(String trader) {
+        return byTrader.getOrDefault(trader, Conditions.NORMAL);
     }
 
-    public Conditions set(Conditions conditions) {
-        now = conditions;
+    public Conditions set(String trader, Conditions conditions) {
+        if (conditions.equals(Conditions.NORMAL)) byTrader.remove(trader); // normal is what nobody has to store
+        else byTrader.put(trader, conditions);
         return conditions;
     }
 }

@@ -65,8 +65,14 @@ public class Exchange {
                            List<Part> parts) {
     }
 
+    /** Without a login: the shared markets and the practice shares themselves. */
     public List<Instrument> instruments() {
         return http.get().uri("/api/instruments").retrieve().body(new ParameterizedTypeReference<>() {});
+    }
+
+    /** With the learner's login: the shared markets and THEIR copies of the practice shares (TCS~K3F9A2X). */
+    public List<Instrument> instruments(String token) {
+        return http.get().uri("/api/instruments").headers(h -> h.setBearerAuth(token)).retrieve().body(new ParameterizedTypeReference<>() {});
     }
 
     public List<Candle> candles(String symbol, int seconds, int limit) {

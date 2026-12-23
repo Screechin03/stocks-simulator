@@ -96,9 +96,10 @@ public class Desk {
         return c;
     }
 
-    public Quote quote(Contract c) {
+    /** Priced in the trader's own economy. */
+    public Quote quote(String trader, Contract c) {
         long price = spot.last(c.underlying()).orElseThrow(() -> new NoPrice(c.underlying()));
-        return Dealer.quote(c, price, clock.instant(), economy.now());
+        return Dealer.quote(c, price, clock.instant(), economy.now(trader));
     }
 
     public Deal trade(String trader, Request r) {
@@ -115,7 +116,7 @@ public class Desk {
             throw new Bad("between 1 and " + MOST + " at a time");
         }
         long underlying = spot.last(c.underlying()).orElseThrow(() -> new NoPrice(c.underlying()));
-        Quote q = Dealer.quote(c, underlying, now, economy.now());
+        Quote q = Dealer.quote(c, underlying, now, economy.now(trader));
         long price = r.side() == Side.BUY ? q.ask() : q.bid();
         if (r.side() == Side.SELL && price == 0) {
             throw new Bad("the dealer pays nothing for it now. Keep it: it may still be worth something at expiry");

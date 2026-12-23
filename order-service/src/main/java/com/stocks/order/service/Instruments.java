@@ -11,7 +11,10 @@ import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
+import com.stocks.contracts.Personal;
 import java.util.Map;
 
 /**
@@ -47,14 +50,44 @@ public class Instruments {
         return bySymbol.values();
     }
 
-    /** Accepts "tcs " for TCS. */
+    /**
+     * What one trader sees: the shared real markets and their OWN copies of the practice shares (see Personal).
+     * Without a login (the simulator, the strategy runner) everything stays as it was: the shares themselves.
+     */
+    public List<Instrument> visibleTo(String trader) {
+        if (trader == null) return List.copyOf(bySymbol.values());
+        return Stream.concat(
+                bySymbol.values().stream().filter(i -> i.source() != null),
+                bySymbol.values().stream().filter(i -> i.source() == null).map(i -> copy(i, Personal.symbol(i.symbol(), trader))))
+                .toList();
+    }
+
+    /** Accepts "tcs " for TCS, and any well-formed copy of a practice share. Says nothing about who may trade it. */
     public Instrument require(String raw) {
         String symbol = raw.trim().toUpperCase(Locale.ROOT);
         Instrument found = bySymbol.get(symbol);
+        if (found == null && Personal.wellFormed(symbol)) {
+            Instrument share = bySymbol.get(Personal.base(symbol));
+            if (share != null && share.source() == null) found = copy(share, symbol);
+        }
         if (found == null) {
             throw new OrderRejectedException("unknown symbol " + symbol);
         }
         return found;
+    }
+
+    /** Someone else's copy looks exactly like a market that doesn't exist: we don't say whose it is. */
+    public Instrument require(String raw, String trader) {
+        Instrument found = require(raw);
+        if (!Personal.mayTrade(trader, found.symbol())) {
+            throw new OrderRejectedException("unknown symbol " + found.symbol());
+        }
+        return found;
+    }
+
+    /** A copy trades within its share's price band. */
+    private static Instrument copy(Instrument share, String symbol) {
+        return new Instrument(symbol, share.name(), null, share.lower(), share.upper());
     }
 
     /** Declares what a listing should look like. Saying the same thing twice changes nothing. */

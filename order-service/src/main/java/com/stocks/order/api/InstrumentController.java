@@ -38,10 +38,10 @@ public class InstrumentController {
                           @Positive long lower, @Positive long upper) {
     }
 
-    /** Public. */
+    /** Public. With a login it shows that trader's own copies of the practice shares instead of the shares themselves. */
     @GetMapping("/api/instruments")
-    public List<InstrumentResponse> instruments() {
-        return instruments.all().stream()
+    public List<InstrumentResponse> instruments(@AuthenticationPrincipal Jwt jwt) {
+        return instruments.visibleTo(jwt == null ? null : jwt.getSubject()).stream()
                 .map(i -> new InstrumentResponse(i.symbol(), i.name(), i.source(), i.lower(), i.upper(), exchange.tickSizePaise()))
                 .toList();
     }

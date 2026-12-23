@@ -1,5 +1,6 @@
 package com.stocks.strategy.api;
 
+import com.stocks.contracts.Personal;
 import com.stocks.strategy.Backtest;
 import com.stocks.strategy.Backtest.Result;
 import com.stocks.strategy.Backtest.Round;
@@ -89,9 +90,11 @@ class BacktestController {
 
     private List<Bar> bars(String symbol, Period period) {
         Exchange.Listed listed = exchange.find(symbol).orElseThrow(() -> new BadRule("There is no market called " + symbol + "."));
-        String ticker = listed.source() != null ? listed.source() : tickers.tickers().get(listed.symbol());
+        // Your copy of TCS has the real TCS's past: the copy is new, the company isn't.
+        String share = Personal.base(listed.symbol());
+        String ticker = listed.source() != null ? listed.source() : tickers.tickers().get(share);
         List<Bar> bars = ticker == null ? List.of() : past.of(ticker, period);
-        if (bars.size() < 30) throw new NoPrices("There are no past prices for " + listed.symbol() + ".", null);
+        if (bars.size() < 30) throw new NoPrices("There are no past prices for " + share + ".", null);
         return bars;
     }
 

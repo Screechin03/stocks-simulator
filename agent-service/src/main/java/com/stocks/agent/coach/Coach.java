@@ -114,7 +114,7 @@ public class Coach {
         if (profile.openSuggested() >= MAX_OPEN) {
             throw new IllegalStateException("you have " + MAX_OPEN + " suggested skills to finish. Finish or drop one, then ask for more");
         }
-        Set<String> symbols = exchange.instruments().stream().map(Exchange.Instrument::symbol).collect(Collectors.toSet());
+        Set<String> symbols = exchange.instruments(token).stream().map(Exchange.Instrument::symbol).collect(Collectors.toSet());
         Run run = runs.start(user, Run.Kind.COACH);
         run.log("note", "Reading your profile and how you trade.", null);
         threads.submit(() -> {

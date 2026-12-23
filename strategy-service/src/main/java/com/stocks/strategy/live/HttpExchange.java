@@ -1,5 +1,7 @@
 package com.stocks.strategy.live;
 
+import com.stocks.contracts.Personal;
+import java.util.Locale;
 import com.stocks.engine.Side;
 import com.stocks.strategy.Bar;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,8 +47,13 @@ class HttpExchange implements Exchange {
 
     @Override
     public Optional<Listed> find(String symbol) {
+        String wanted = symbol.trim().toUpperCase(Locale.ROOT);
+        // A trader's copy of a practice share (TCS~K3F9A2X) is the share's market under another name. See Personal.
+        String looked = Personal.wellFormed(wanted) ? Personal.base(wanted) : wanted;
         return Arrays.stream(orders.get().uri("/api/instruments").retrieve().body(Listed[].class))
-                .filter(l -> l.symbol().equalsIgnoreCase(symbol)).findFirst();
+                .filter(l -> l.symbol().equals(looked))
+                .filter(l -> looked.equals(wanted) || l.source() == null) // only house stocks have copies
+                .map(l -> new Listed(wanted, l.source())).findFirst();
     }
 
     @Override

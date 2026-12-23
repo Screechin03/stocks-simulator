@@ -19,7 +19,11 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.time.Duration;
+import java.time.Instant;
+import com.stocks.contracts.Personal;
 
 /**
  * Two bots, on two kinds of markets. House stocks have a price that we make up and that players can push around. Real
@@ -28,6 +32,10 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  *  - bot-maker keeps buy and sell orders around the fair price, so there is always someone to trade with.
  *  - bot-crowd sends small market orders, so that trades happen and candles form.
+ *
+ * Every trader also gets their OWN copy of each house stock (see Personal): its own book, its own fair price and
+ * dials. Copies run only while their owner is around; after AWAY without a sign of them, the maker takes its quotes
+ * out of the book and the copy waits. That keeps the cost per idle account at zero.
  */
 @Component
 class MarketSimulator {
@@ -38,14 +46,19 @@ class MarketSimulator {
     private static final long SEED_CASH = 10_000_000_000_000L;   // 10,000 crore rupees, in paise
     private static final long SEED_SHARES = 100_000_000L;
 
-    record Market(Instrument instrument, FairPrice fair) {
+    /** @param owner whose copy this is, null for a shared market */
+    record Market(Instrument instrument, FairPrice fair, String owner) {
     }
+
+    static final Duration AWAY = Duration.ofMinutes(30);
 
     private final Exchange exchange;
     private final SimulatorProperties properties;
     private final Listings listings;
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
     private volatile Map<String, Market> markets = Map.of();
+    private final Map<String, Instant> seen = new ConcurrentHashMap<>();  // trader: when they last showed up
+    private final Map<String, Boolean> parked = new ConcurrentHashMap<>(); // copies whose quotes were taken out
     private boolean healthy = true;
     private int ticks;
 
@@ -66,6 +79,48 @@ class MarketSimulator {
         return markets.values();
     }
 
+    /**
+     * The trader is here: makes sure their copies exist and run. Called when the web app opens, every few minutes
+     * while it stays open, and on every sandbox call. @return the symbols of their copies
+     */
+    synchronized List<String> open(String trader) {
+        seen.put(trader, Instant.now());
+        Map<String, Market> all = new LinkedHashMap<>(markets);
+        List<String> mine = new ArrayList<>();
+        for (Market share : markets.values()) {
+            Instrument i = share.instrument();
+            if (i.source() != null || share.owner() != null) continue; // copies are made of house stocks only
+            String symbol = Personal.symbol(i.symbol(), trader);
+            mine.add(symbol);
+            if (all.containsKey(symbol)) continue;
+            for (String bot : List.of(MAKER, CROWD)) exchange.seed(bot, symbol, SEED_SHARES); // once: the reference repeats
+            long start = properties.startPrices().getOrDefault(i.symbol(), (i.lower() + i.upper()) / 2);
+            all.put(symbol, new Market(new Instrument(symbol, i.name(), null, i.lower(), i.upper(), i.tickSize()),
+                    new FairPrice(start, i.lower(), i.upper(), false), trader));
+            log.info("copy open: {} for {}", symbol, trader);
+        }
+        markets = all;
+        return mine;
+    }
+
+    /** A sign of life that doesn't create anything. */
+    void touch(String trader) {
+        seen.computeIfPresent(trader, (t, last) -> Instant.now());
+    }
+
+    private boolean running(Market m) {
+        if (m.owner() == null) return true;
+        Instant last = seen.get(m.owner());
+        return last != null && last.isAfter(Instant.now().minus(AWAY));
+    }
+
+    /** The owner left: take the maker's quotes out once, so nobody's practice book holds stale orders for days. */
+    private void park(Market m) {
+        exchange.resting(MAKER, m.instrument().symbol()).forEach(r -> exchange.cancel(MAKER, r.id()));
+        parked.put(m.instrument().symbol(), true);
+        log.info("copy parked: {}", m.instrument().symbol());
+    }
+
     @Scheduled(fixedRateString = "${simulator.tick-ms}")
     void tick() throws InterruptedException {
         try {
@@ -75,6 +130,15 @@ class MarketSimulator {
             Map<String, Long> inventory = exchange.holdings(MAKER);
             List<Callable<Void>> work = new ArrayList<>();
             for (Market m : markets.values()) {
+                String symbol = m.instrument().symbol();
+                if (!running(m)) {
+                    if (!parked.containsKey(symbol)) work.add(() -> {
+                        park(m);
+                        return null;
+                    });
+                    continue;
+                }
+                parked.remove(symbol);
                 long change = inventory.getOrDefault(m.instrument().symbol(), SEED_SHARES) - SEED_SHARES;
                 work.add(() -> {
                     trade(m, change);
@@ -112,7 +176,7 @@ class MarketSimulator {
                 exchange.seed(bot, "INR", SEED_CASH);
                 exchange.seed(bot, i.symbol(), SEED_SHARES);
             }
-            all.put(i.symbol(), new Market(i, new FairPrice(start.get(), i.lower(), i.upper(), i.source() != null)));
+            all.put(i.symbol(), new Market(i, new FairPrice(start.get(), i.lower(), i.upper(), i.source() != null), null));
             log.info("market open: {}", i.symbol());
         }
         markets = all;
@@ -126,7 +190,7 @@ class MarketSimulator {
         if (dials.trendPerMinute() != 0) m.fair().drift(dials.trendPerMinute() / 100 * tickMinutes);
         long fair = m.fair().next(inventoryChange, random);
         long step = i.source() == null
-                ? Ladder.gridStep(properties.startPrices().getOrDefault(i.symbol(), fair), i.tickSize(), 0.001 * dials.spread())
+                ? Ladder.gridStep(properties.startPrices().getOrDefault(Personal.base(i.symbol()), fair), i.tickSize(), 0.001 * dials.spread())
                 : Ladder.gridStep((i.lower() + i.upper()) / 2, i.tickSize(), 0.0001); // an index moves in small steps
 
         List<Resting> resting = exchange.resting(MAKER, i.symbol());

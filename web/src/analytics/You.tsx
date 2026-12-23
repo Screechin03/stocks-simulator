@@ -8,6 +8,7 @@ import {
   drawdown, fit, mean, perYear, returns, roundTrips, scorecard, sharpe, sortino, stdev, sum, valueAtRisk,
 } from '../quant';
 import { clock, duration, num, pct, signedPct } from './format';
+import { outward, whenReady } from '../personal';
 import { Skills } from './Skills';
 
 /** How far back to look. frames: moments of your balance; seconds: candle size used to price shares then. */
@@ -43,12 +44,14 @@ async function load(window: Window): Promise<Data> {
   const symbols = new Set([INDEX, ...balances.flatMap((b) => b.shares.map((s) => s.asset))]);
   const limit = Math.ceil(w.ms / 1000 / w.seconds) + 2;
   const prices = Object.fromEntries(await Promise.all([...symbols].map(async (s) => {
-    const r = await fetch(`/api/market/${s}/candles?seconds=${w.seconds}&limit=${limit}`).catch(() => null);
+    await whenReady(); // your copy of TCS must be known first: see personal.ts
+    const r = await fetch(`/api/market/${outward(s)}/candles?seconds=${w.seconds}&limit=${limit}`).catch(() => null);
     return [s, r?.ok ? ((await r.json()) as Candle[]) : []] as const;
   })));
   const traded = [...new Set(trades.map((t) => t.symbol))];
   const fine = Object.fromEntries(await Promise.all(traded.map(async (s) => {
-    const r = await fetch(`/api/market/${s}/candles?seconds=5&limit=1000`).catch(() => null);
+    await whenReady(); // your copy of TCS must be known first: see personal.ts
+    const r = await fetch(`/api/market/${outward(s)}/candles?seconds=5&limit=1000`).catch(() => null);
     return [s, r?.ok ? ((await r.json()) as Candle[]) : []] as const;
   })));
   return { trades, orders, triggers, options, strategies, balances, prices, fine };

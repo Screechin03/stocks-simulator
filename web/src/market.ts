@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { inward, myTag, onChange, outward, whenReady } from './personal';
 
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number }
 export interface Level { price: number; quantity: number }
@@ -41,8 +42,21 @@ class Market {
   };
   get = () => this.state;
 
+  private tag = ''; // the tag the open stream was asked for
+
+  /** Your markets became known, or you left: a stream asked with another tag must be asked again. */
+  constructor() {
+    onChange(() => { // lives as long as the page: this store is never thrown away
+      if (!this.socket || this.tag === myTag()) return;
+      this.disconnect();
+      this.set({ quotes: {}, candles: {}, tape: {}, trails: {} }); // the old ones were another view of the market
+      this.connect();
+    });
+  }
+
   async loadHistory(symbol: string) {
-    const response = await fetch(`/api/market/${symbol}/candles?seconds=5&limit=${HISTORY}`).catch(() => null);
+    await whenReady(); // until we know your copy of TCS, "TCS" would fetch the shared one
+    const response = await fetch(`/api/market/${outward(symbol)}/candles?seconds=5&limit=${HISTORY}`).catch(() => null);
     if (!response || (!response.ok && response.status !== 404)) return;
     // 404 = it has never traded. An empty list, so that its first trades from the stream have somewhere to go.
     const candles = response.ok ? ((await response.json()) as Candle[]) : this.state.candles[symbol] ?? [];
@@ -50,21 +64,33 @@ class Market {
   }
 
   async loadTrail(symbol: string) {
-    const response = await fetch(`/api/market/${symbol}/candles?seconds=60&limit=${TRAIL}`).catch(() => null);
+    await whenReady();
+    const response = await fetch(`/api/market/${outward(symbol)}/candles?seconds=60&limit=${TRAIL}`).catch(() => null);
     if (!response?.ok) return;
     const candles = (await response.json()) as Candle[];
     this.set({ trails: { ...this.state.trails, [symbol]: candles.map((c) => c.close) } });
   }
 
   private connect() {
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/market`);
+    const pending = window.setTimeout(() => {}, 0);
+    this.timer = pending;
+    void whenReady().then(() => {
+      if (this.timer === pending && this.listeners.size > 0) this.open(); // not if it was closed or restarted meanwhile
+    });
+  }
+
+  private open() {
+    // ?mine: the stream sends the shared markets plus your own copies, not every trader's (see personal.ts)
+    this.tag = myTag();
+    const mine = this.tag ? `?mine=${this.tag}` : '';
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/market${mine}`);
     this.socket = socket;
     socket.onopen = () => {
       this.retry = 500;
       this.set({ online: true });
       Object.keys(this.state.candles).forEach((s) => void this.loadHistory(s)); // fill the gap we slept through
     };
-    socket.onmessage = (e) => this.apply((JSON.parse(e.data) as { quotes: Quote[] }).quotes);
+    socket.onmessage = (e) => this.apply(inward((JSON.parse(e.data) as { quotes: Quote[] }).quotes));
     socket.onclose = () => {
       if (this.socket !== socket) return;
       this.set({ online: false });
@@ -76,6 +102,7 @@ class Market {
 
   private disconnect() {
     clearTimeout(this.timer);
+    this.timer = 0; // also cancels a connect still waiting for your markets
     const socket = this.socket;
     this.socket = null;
     socket?.close();
