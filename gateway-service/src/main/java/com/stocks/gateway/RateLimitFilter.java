@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 import java.security.Principal;
@@ -47,7 +48,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Rule rule = rules.stream().filter(r -> request.getRequestURI().startsWith(r.path())).findFirst().orElse(null);
+        // The DECODED path, as the services will see it. getRequestURI() is raw: "/api/agents/%72esearch" doesn't start
+        // with "/api/agents/research", yet the agent service decodes it and runs research. Matching the raw path let
+        // anyone skip the strict limits by encoding one letter.
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        Rule rule = rules.stream().filter(r -> path.startsWith(r.path())).findFirst().orElse(null);
         if (rule != null) {
             Principal trader = request.getUserPrincipal();
             String client = trader != null ? "trader:" + trader.getName() : "ip:" + request.getRemoteAddr();

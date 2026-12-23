@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,7 +31,10 @@ public class Accounts implements ApplicationRunner {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.bots = bots;
-        this.botPassword = botPassword;
+        this.botPassword = botPassword == null || botPassword.isBlank() ? unknowable() : botPassword;
+        if (botPassword == null || botPassword.isBlank()) {
+            log.warn("BOT_PASSWORD is not set: the bots get a random password, so the simulator can't log in. ./dev.sh sets it.");
+        }
         this.decoyHash = passwords.encode("no one has this password");
     }
 
@@ -43,6 +48,13 @@ public class Accounts implements ApplicationRunner {
                     .param("name", bot).param("hash", passwords.encode(botPassword)).update();
         }
         log.info("bot accounts ready: {}", bots);
+    }
+
+    /** A password nobody knows. Better than a default anyone can read in the code: then nobody can log in as a bot. */
+    private static String unknowable() {
+        byte[] bytes = new byte[24];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getEncoder().encodeToString(bytes);
     }
 
     /** @return false if the name is taken */

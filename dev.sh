@@ -22,10 +22,20 @@ java_21() {
 
 alive() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
 
+# The bots' password: random, made once per machine, kept in .run/ (git ignores it), readable only by you. auth-service
+# sets it on the bot accounts at start, and the simulator logs in with it. A default written in the code would be
+# public, and anyone who reaches the login page (a shared tunnel link, say) could trade as the market maker.
+bot_secret() {
+  mkdir -p "$RUN"
+  [ -s "$RUN/bot-password" ] || (umask 077; openssl rand -hex 24 > "$RUN/bot-password")
+  BOT_PASSWORD=$(cat "$RUN/bot-password"); export BOT_PASSWORD
+}
+
 # A service runs from a COPY of its jar: rebuilding a jar under a running JVM breaks its class loading.
 start() {
   local name=$1 port=$2
   if alive "$name"; then echo "$name already running"; return; fi
+  bot_secret
   cp "$name"/target/"$name"-*-SNAPSHOT.jar "$RUN/$name.jar"
   # Without an endpoint, spans go nowhere. It must be absent then, not empty: Spring would take "" for an address.
   local trace=-Dtracing=off

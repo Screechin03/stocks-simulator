@@ -17,7 +17,9 @@ auth:
   issuer: stocks-auth
   token-ttl: 2h                                    # a JWT can't be revoked, so it must not live long
   bots: bot-maker,bot-crowd                       # the simulator's accounts, created at startup
-  bot-password: ${BOT_PASSWORD:local-bots-only}    # fine on your laptop, override anywhere else
+  # dev.sh makes a random one per machine (.run/bot-password). No default here: this file is public, and a known
+  # password would let anyone who reaches the login page trade as the market maker. Unset: see Accounts.
+  bot-password: ${BOT_PASSWORD:}
 
 management:
   endpoints:

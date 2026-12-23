@@ -1,4 +1,6 @@
-# Local infrastructure (Kafka + MySQL + Cassandra). Start:  docker compose up -d     Stop: docker compose down     Wipe data: docker compose down -v
+# Local infrastructure (Kafka + MySQL + Cassandra). Every port is published on 127.0.0.1 only: plain "3306:3306"
+# means 0.0.0.0, so anyone on the same network could log in with the passwords written below.
+# Start:  docker compose up -d     Stop: docker compose down     Wipe data: docker compose down -v
 # The Java services run on your machine (mvn spring-boot:run) and connect to localhost:9092.
 services:
 
@@ -6,7 +8,7 @@ services:
     image: apache/kafka:4.4.0
     container_name: kafka
     ports:
-      - "9092:9092"        # for apps on your Mac
+      - "127.0.0.1:9092:9092"   # for apps on your Mac. 127.0.0.1: not for others on your Wi-Fi
     environment:
       # KRaft mode: Kafka manages its own metadata, no ZooKeeper. This single node is both broker and controller.
       KAFKA_NODE_ID: 1
@@ -45,7 +47,7 @@ services:
     image: mysql:8.4            # 8.4 is the Long-Term-Support line
     container_name: mysql
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"   # only this machine: root's password is in this public file
     environment:
       MYSQL_ROOT_PASSWORD: root
     volumes:
@@ -61,7 +63,7 @@ services:
     image: cassandra:5.0
     container_name: cassandra
     ports:
-      - "9042:9042"
+      - "127.0.0.1:9042:9042"   # Cassandra without a login: never on the network
     environment:
       # By default Cassandra takes a quarter of the machine's memory. Enough for a laptop:
       MAX_HEAP_SIZE: 512M
@@ -76,12 +78,12 @@ services:
       timeout: 10s
       retries: 40
 
-  # A web UI to SEE topics, partitions, messages, consumer groups and their lag:  http://localhost:8090
+  # A web UI to SEE topics, partitions, messages, consumer groups and their lag:  http://localhost:8091
   kafka-ui:
     image: kafbat/kafka-ui:v1.5.1
     container_name: kafka-ui
     ports:
-      - "8090:8080"
+      - "127.0.0.1:8091:8080"   # 8090 is agent-service
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092

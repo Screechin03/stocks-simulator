@@ -30,7 +30,7 @@ class GatewayTest {
 
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
-        for (String r : new String[]{"auth", "orders", "ledger", "market", "simulator", "history", "strategies", "options"}) {
+        for (String r : new String[]{"auth", "orders", "ledger", "market", "simulator", "history", "strategies", "options", "agents"}) {
             registry.add("routes." + r, () -> "http://localhost:" + UPSTREAM.getAddress().getPort());
         }
     }
@@ -109,6 +109,20 @@ class GatewayTest {
         for (String path : new String[]{"/api/holds", "/api/accounts/alice", "/api/instruments/NIFTY50", "/api/reconciliation"}) {
             assertEquals(404, get(path, "token-alice").statusCode(), path);
         }
+    }
+
+    /** The strict limits guard paid model calls. Encoding a letter of the path must not reach a looser bucket. */
+    @Test
+    void anEncodedPathCountsAgainstTheSameLimit() throws Exception {
+        for (int i = 0; i < 3; i++) assertEquals(200, post("/api/agents/research", "token-encoder").statusCode(), "the burst is 3");
+        assertEquals(429, post("/api/agents/research", "token-encoder").statusCode());
+        assertEquals(429, post("/api/agents/%72esearch", "token-encoder").statusCode(), "%72 is r: the same path");
+        assertEquals(200, post("/api/agents/%72esearch", "token-encoder2").statusCode(), "another trader has a bucket of their own");
+    }
+
+    private HttpResponse<String> post(String path, String token) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test

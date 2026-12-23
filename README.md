@@ -63,6 +63,10 @@ Then open http://localhost:5173 and pick any name and password.
 
 Logs go to `.run/<service>.log`.
 
+Everything listens on 127.0.0.1 only: the services, the web app and the Docker ports. The bots' password is random,
+made by `dev.sh` on first start and kept in `.run/bot-password`, which git ignores. Start the services with `dev.sh`,
+or set `BOT_PASSWORD` yourself; without it the simulator can't log in.
+
 ## Tests
 
 ```sh
@@ -74,7 +78,7 @@ bench/run.sh exchange 100,200,400 20   # the whole path, on a separate copy of t
 
 ## Known limits
 
-- Passwords in the configuration are for a local machine only.
+- The database passwords in the configuration are for a local machine only. Set real ones anywhere else.
 - Short selling has an unlimited lender and no borrowing fee.
 - Options come from a dealer with a made-up volatility surface, only on NIFTY 50, cash settled at the first price after expiry.
 - Real index prices come from an unofficial public endpoint and may stop working at any time.

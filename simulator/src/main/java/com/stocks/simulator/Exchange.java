@@ -122,6 +122,9 @@ class Exchange {
     }
 
     private Token login(String bot) {
+        if (properties.botPassword() == null || properties.botPassword().isBlank()) {
+            throw new IllegalStateException("BOT_PASSWORD is not set, so the bots can't log in. Start the exchange with ./dev.sh, which sets it.");
+        }
         return auth.post().uri("/auth/login").body(Map.of("username", bot, "password", properties.botPassword()))
                 .retrieve().body(Token.class);
     }
