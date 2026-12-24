@@ -27,7 +27,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -49,8 +48,9 @@ public class Director {
     private final Runs runs;
     private final ExecutorService threads;
     private final Clock clock;
-    /** The markets are shared by everyone: one directed event at a time, or two plans would fight. */
-    private final AtomicReference<String> live = new AtomicReference<>();
+    /** One directed event per person at a time, or two plans would fight over the same markets. Each person's markets
+     *  are their own (see Personal), so one person's event never waits for another's. owner: run id */
+    private final Map<String, String> live = new ConcurrentHashMap<>();
 
     public Director(Brain brain, Exchange exchange, Runs runs, ExecutorService threads, Clock clock) {
         this.brain = brain;
@@ -102,9 +102,9 @@ public class Director {
 
     /** A person said yes. The token is the one from THIS request: fresh, and the approver's own. */
     public void approve(Run run, String token) {
-        if (!live.compareAndSet(null, run.id())) throw new Runs.Busy("Another directed event is running the markets right now. Try again when it ends.");
+        if (live.putIfAbsent(run.owner(), run.id()) != null) throw new Runs.Busy("Another of your events is running your markets right now. Try again when it ends.");
         if (!run.move(Set.of(Stage.AWAITING_APPROVAL), Stage.RUNNING)) {
-            live.set(null);
+            live.remove(run.owner(), run.id());
             throw new IllegalStateException("only a plan that waits for approval can be approved");
         }
         threads.submit(() -> perform(run, token));
@@ -150,7 +150,7 @@ public class Director {
             run.log("note", Problems.say(e), null);
         } finally {
             putBack(token, ours, run);
-            live.compareAndSet(run.id(), null);
+            live.remove(run.owner(), run.id());
         }
         sample(ours, prices, (clock.millis() - start) / 1000.0);
         List<Directed.Measured> measured = measure(plan, doneAt, next, prices);

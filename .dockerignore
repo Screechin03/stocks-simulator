@@ -1,0 +1,13 @@
+# What docker build may NOT see. Smaller context = faster builds, and secrets never end up in an image layer.
+.git
+.env
+.env.*
+.run
+bench/.run
+**/target
+**/node_modules
+web/dist
+.idea
+.vscode
+*.iml
+.DS_Store

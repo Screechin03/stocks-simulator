@@ -17,6 +17,11 @@ class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage() + ".");
     }
 
+    @ExceptionHandler(Runs.Over.class)
+    ProblemDetail over(Runs.Over e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+    }
+
     @ExceptionHandler(Runs.Busy.class)
     ProblemDetail busy(Runs.Busy e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());

@@ -73,7 +73,7 @@ class SandboxController {
         return ResponseEntity.of(visible(jwt, symbol).map(SandboxController::settings));
     }
 
-    /** Shared by everyone who plays, like the price. */
+    /** Only on your own copy: see change(). */
     @PutMapping("/{symbol}/dials")
     ResponseEntity<?> setDials(@AuthenticationPrincipal Jwt jwt, @PathVariable String symbol, @RequestBody Dials dials) {
         return change(jwt, symbol, m -> m.fair().setDials(dials));

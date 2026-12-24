@@ -1,0 +1,261 @@
+# The whole exchange on one server, behind one HTTPS address. See DEPLOY.md.
+#   ./deploy.sh init your.domain    makes .env with random passwords
+#   ./deploy.sh up                  builds and starts everything
+#
+# Only Caddy publishes ports (80 and 443). Every other container sits on a private Docker network: the services
+# reach each other by name (kafka:9092, ledger-service:8083) and nothing else can reach them.
+#
+# How the same jars run here and on your laptop: each application.yml says localhost, and here an environment variable
+# with the same name overrides it. Spring's "relaxed binding" maps spring.datasource.url to SPRING_DATASOURCE_URL,
+# ledger.base-url to LEDGER_BASEURL, and so on. Environment beats application.yml in Spring's order of sources.
+name: tilt
+
+x-java: &java
+  restart: unless-stopped
+  mem_limit: 640m              # the container's whole budget: heap below, plus metaspace, threads and buffers
+  healthcheck:
+    test: ["CMD-SHELL", "curl -sf localhost:$${PORT}/actuator/health > /dev/null"]
+    interval: 10s
+    timeout: 5s
+    start_period: 120s         # a cold JVM on a small server takes a while
+    retries: 12
+
+x-env: &env
+  JAVA_TOOL_OPTIONS: -Xmx320m -XX:+UseSerialGC -Xss512k -Dtracing=off
+  SERVER_ADDRESS: 0.0.0.0      # listen on the container's network, not only inside it
+  SPRING_KAFKA_BOOTSTRAPSERVERS: kafka:9092
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://auth-service:8084/.well-known/jwks.json
+
+services:
+
+  # ---------- infrastructure ----------
+
+  kafka:
+    image: apache/kafka:4.4.0
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      CLUSTER_ID: tilt-production-01
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # One listener for clients: everything that talks to Kafka is a container on this network.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    mem_limit: 768m
+    command: ["--innodb-buffer-pool-size=256M", "--performance-schema=OFF"]   # small server: keep MySQL small
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run ./deploy.sh init first}
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Runs once per start, then exits: creates each service's database and user (infra/mysql-prod/users.sh).
+  db-users:
+    image: mysql:8.4
+    entrypoint: ["bash", "/setup/users.sh"]
+    restart: "no"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      LEDGER_DB_PASSWORD: ${LEDGER_DB_PASSWORD:?}
+      ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:?}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      STRATEGIES_DB_PASSWORD: ${STRATEGIES_DB_PASSWORD:?}
+      OPTIONS_DB_PASSWORD: ${OPTIONS_DB_PASSWORD:?}
+    volumes: [./infra/mysql-prod:/setup:ro]
+    depends_on: { mysql: { condition: service_healthy } }
+
+  cassandra:
+    image: cassandra:5.0
+    restart: unless-stopped
+    mem_limit: 2g        # heap 768 MB plus off-heap memory tables and caches
+    environment:
+      MAX_HEAP_SIZE: 768M
+      HEAP_NEWSIZE: 128M
+      JVM_EXTRA_OPTS: -Dcassandra.skip_wait_for_gossip_to_settle=0
+    volumes: [cassandra-data:/var/lib/cassandra]
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool statusbinary | grep -qx running"]
+      interval: 10s
+      timeout: 10s
+      retries: 40
+
+  # ---------- the exchange ----------
+
+  auth-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: auth-service } }
+    environment:
+      <<: *env
+      PORT: 8084
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/auth
+      SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASSWORD}
+      BOT_PASSWORD: ${BOT_PASSWORD:?}
+    depends_on: { db-users: { condition: service_completed_successfully } }
+
+  ledger-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: ledger-service } }
+    environment:
+      <<: *env
+      PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ledger
+      SPRING_DATASOURCE_PASSWORD: ${LEDGER_DB_PASSWORD}
+    depends_on: { db-users: { condition: service_completed_successfully }, kafka: { condition: service_healthy } }
+
+  engine-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: engine-service } }
+    environment:
+      <<: *env
+      PORT: 8082
+    depends_on: { kafka: { condition: service_healthy } }
+
+  order-service:
+    <<: *java
+    mem_limit: 896m              # the busiest service: JPA, Kafka producer, ledger client and the outbox relay
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: order-service } }
+    environment:
+      <<: *env
+      PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/orders
+      SPRING_DATASOURCE_PASSWORD: ${ORDERS_DB_PASSWORD}
+      LEDGER_BASEURL: http://ledger-service:8083
+    depends_on: { db-users: { condition: service_completed_successfully }, kafka: { condition: service_healthy }, ledger-service: { condition: service_healthy } }
+
+  market-data:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: market-data } }
+    environment:
+      <<: *env
+      PORT: 8085
+      MARKET_ENGINEURL: http://engine-service:8082
+    depends_on: { kafka: { condition: service_healthy }, engine-service: { condition: service_healthy } }
+
+  history-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: history-service } }
+    environment:
+      <<: *env
+      PORT: 8087
+      SPRING_CASSANDRA_CONTACTPOINTS: cassandra:9042
+    depends_on: { cassandra: { condition: service_healthy }, kafka: { condition: service_healthy } }
+
+  strategy-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: strategy-service } }
+    environment:
+      <<: *env
+      PORT: 8088
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/strategies
+      SPRING_DATASOURCE_PASSWORD: ${STRATEGIES_DB_PASSWORD}
+      EXCHANGE_ORDERS: http://order-service:8081
+      EXCHANGE_LEDGER: http://ledger-service:8083
+      EXCHANGE_MARKET: http://market-data:8085
+    depends_on: { db-users: { condition: service_completed_successfully } }
+
+  options-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: options-service } }
+    environment:
+      <<: *env
+      PORT: 8089
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/options
+      SPRING_DATASOURCE_PASSWORD: ${OPTIONS_DB_PASSWORD}
+      EXCHANGE_LEDGER: http://ledger-service:8083
+      EXCHANGE_MARKET: http://market-data:8085
+    depends_on: { db-users: { condition: service_completed_successfully } }
+
+  agent-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: agent-service } }
+    environment:
+      <<: *env
+      PORT: 8090
+      AGENTS_GATEWAY: http://gateway-service:8080
+      AGENTS_CASSANDRA_CONTACTPOINT: cassandra:9042
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
+      AGENTS_LIMITS_PERDAY: ${AGENT_RUNS_PER_DAY:-100}             # for everyone together: protects the key's bill
+      AGENTS_LIMITS_PERUSERPERDAY: ${AGENT_RUNS_PER_USER_PER_DAY:-10}
+    depends_on: { cassandra: { condition: service_healthy } }
+
+  gateway-service:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: gateway-service } }
+    environment:
+      <<: *env
+      PORT: 8080
+      ROUTES_AUTH: http://auth-service:8084
+      ROUTES_ORDERS: http://order-service:8081
+      ROUTES_LEDGER: http://ledger-service:8083
+      ROUTES_MARKET: http://market-data:8085
+      ROUTES_SIMULATOR: http://simulator:8086
+      ROUTES_HISTORY: http://history-service:8087
+      ROUTES_STRATEGIES: http://strategy-service:8088
+      ROUTES_OPTIONS: http://options-service:8089
+      ROUTES_AGENTS: http://agent-service:8090
+      # WebSockets skip CORS, so the gateway checks the Origin header itself: only our own page may open the stream.
+      SPRING_CLOUD_GATEWAY_SERVER_WEBMVC_WEBSOCKET_ALLOWEDORIGINS: ${PUBLIC_URL:?}
+      # Trust X-Forwarded-For from Caddy (a private address), so rate limits see the real caller, not Caddy.
+      SERVER_FORWARDHEADERSSTRATEGY: native
+    depends_on: { auth-service: { condition: service_healthy } }
+
+  simulator:
+    <<: *java
+    build: { context: ., dockerfile: Dockerfile, target: service, args: { MODULE: simulator } }
+    environment:
+      <<: *env
+      PORT: 8086
+      SIMULATOR_AUTHURL: http://auth-service:8084
+      SIMULATOR_ORDERSURL: http://order-service:8081
+      SIMULATOR_LEDGERURL: http://ledger-service:8083
+      BOT_PASSWORD: ${BOT_PASSWORD:?}
+    depends_on: { auth-service: { condition: service_healthy }, order-service: { condition: service_healthy } }
+
+  # ---------- the front door ----------
+
+  caddy:
+    build: { context: ., dockerfile: infra/web.Dockerfile }
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"   # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    volumes:
+      - caddy-data:/data               # the certificates: keep them, or Let's Encrypt's rate limits bite
+      - caddy-config:/config
+    depends_on: { gateway-service: { condition: service_healthy } }
+
+volumes:
+  kafka-data:
+  mysql-data:
+  cassandra-data:
+  caddy-data:
+  caddy-config:

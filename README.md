@@ -18,6 +18,7 @@ Nothing here is investment advice, and no real money is involved.
 - [Architecture](#architecture)
 - [How an order travels](#how-an-order-travels)
 - [Run it](#run-it)
+- [Put it online](#put-it-online)
 - [Tests](#tests)
 - [Security](#security)
 - [What each module teaches](#what-each-module-teaches)
@@ -140,6 +141,17 @@ Then open http://localhost:5173, choose **New here**, and pick any name and pass
 ./dev.sh reset                # wipes all data
 ```
 
+## Put it online
+
+One Linux server with Docker runs everything behind Caddy, which gets the HTTPS certificate by itself:
+
+```sh
+./deploy.sh init tilt.example.com   # writes .env with random passwords
+./deploy.sh up
+```
+
+[DEPLOY.md](DEPLOY.md) has the whole walk-through: server size, DNS, firewall, updates and backups.
+
 ## Tests
 
 ```sh
@@ -156,6 +168,7 @@ bench/run.sh exchange 100,200,400 20   # the whole path, on a separate copy of t
 - The bots' password is random, made by `dev.sh` on first start and kept in `.run/bot-password`, which git ignores.
   Names starting with `bot-` can't be registered.
 - Rate limits match the decoded path, so `%72esearch` counts as `research`.
+- Online, agent runs have a daily budget for everyone together and for each user (see DEPLOY.md).
 - Sign-in is limited per address, so guessing passwords is slow.
 - Nobody can steer a real index, and nobody can steer someone else's market.
 - The Gemini key lives only in the server's environment, never in the browser or in git.

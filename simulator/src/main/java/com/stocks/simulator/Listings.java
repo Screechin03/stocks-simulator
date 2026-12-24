@@ -62,11 +62,13 @@ class Listings {
     private final Duration pollClosed;
     private final int replaySpeed;
     private final int max;
+    private final List<String> defaults;
     private final Map<String, Followed> bySymbol = new ConcurrentHashMap<>();
 
     Listings(PriceSource source, Exchange exchange, @Value("${feed.poll-open}") Duration pollOpen,
              @Value("${feed.poll-closed}") Duration pollClosed, @Value("${feed.replay-speed}") int replaySpeed,
-             @Value("${feed.max}") int max) {
+             @Value("${feed.max}") int max, @Value("${feed.defaults:}") List<String> defaults) {
+        this.defaults = defaults;
         this.source = source;
         this.exchange = exchange;
         this.pollOpen = pollOpen;
@@ -118,6 +120,30 @@ class Listings {
 
     private static long tick(double price) {
         return Math.round(price / 5) * 5;
+    }
+
+    /**
+     * The real markets every exchange starts with (feed.defaults), so a brand-new server has NIFTY 50 for the options
+     * desk and something real next to the practice shares. Tried every few minutes until each one is listed: the
+     * price source may not answer at the first try. Once listed, a market stays (there is no removing one yet).
+     */
+    @Scheduled(initialDelayString = "${feed.defaults-first-try:20s}", fixedDelayString = "${feed.defaults-retry:5m}")
+    void followDefaults() {
+        if (defaults.isEmpty()) return;
+        List<String> listed;
+        try {
+            listed = exchange.instruments().stream().map(Instrument::source).filter(java.util.Objects::nonNull).toList();
+        } catch (RuntimeException e) {
+            return; // the exchange isn't up yet: next time
+        }
+        for (String ticker : defaults) {
+            if (listed.contains(ticker)) continue;
+            try {
+                add(ticker);
+            } catch (RuntimeException e) {
+                log.info("can't follow {} yet: {}", ticker, e.getMessage());
+            }
+        }
     }
 
     /** Tells us what is listed, e.g. after a restart. */

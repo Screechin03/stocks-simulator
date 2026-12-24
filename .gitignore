@@ -7,3 +7,6 @@ node_modules/
 dist/
 .run/
 bench/.run/
+.env
+.env.*
+!.env.example

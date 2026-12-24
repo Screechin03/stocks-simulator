@@ -30,6 +30,7 @@ feed:                          # real indices and shares, see Listings
   poll-closed: 5m
   replay-speed: 10             # market closed: its last session again, 10 minutes per minute
   max: 8                       # every market costs about 10 requests per second
+  defaults: ^NSEI, ^GSPC, ^IXIC  # followed from the start: NIFTY 50 (the options desk needs it), S&P 500, NASDAQ
 
 management:
   endpoints:

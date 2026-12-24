@@ -184,7 +184,7 @@ export function Lab({ instruments }: { instruments: Instrument[] }) {
     <div className="analytics-view">
       <section className="panel scenarios">
         <h2>Economic scenarios</h2>
-        <p>One event, many markets: each scenario changes the economy and every one of our own shares, by sector. Shared with everyone, like the price.</p>
+        <p>One event, many markets: each scenario changes your economy and every one of your own shares, by sector. Nobody else's market moves.</p>
         <ul>
           {SCENARIOS.map((sc) => (
             <li key={sc.title}>
@@ -231,7 +231,7 @@ export function Lab({ instruments }: { instruments: Instrument[] }) {
             </select>
           </label>
         </div>
-        <p>Shared with everyone trading {symbol}, like the price. Real markets have no such dials: these are the forces behind them, made visible.</p>
+        <p>Your own {symbol}: these move your market and nobody else's. Real markets have no such dials: these are the forces behind them, made visible.</p>
         <div className="dials">
           {DIALS.map((d) => (
             <label key={d.key}>
@@ -297,7 +297,7 @@ export function Lab({ instruments }: { instruments: Instrument[] }) {
       <div className="pair">
         <section className="panel dialpanel">
           <h2>Economy</h2>
-          <p>What options are priced in. Shared with everyone, like the dials.</p>
+          <p>What your options are priced in. Yours alone, like the dials.</p>
           <div className="dials">
             <label>
               <span>Interest rate <small>{pct(economy.rate, 1)} a year</small></span>
