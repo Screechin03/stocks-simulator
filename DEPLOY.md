@@ -19,6 +19,49 @@ internet ──443──> caddy ──> the web app (static files)
 - **A domain name**, or a free subdomain from a dynamic DNS service, pointing at the server.
 - Ports **80 and 443** open to the internet. Caddy needs both to get its certificate.
 
+## For free: Oracle Cloud and DuckDNS
+
+Oracle's Always Free tier includes Ampere A1 (ARM) servers with enough memory for the whole stack. DuckDNS gives a
+free `yourname.duckdns.org` name. Caddy gets a real certificate for it like for any other domain.
+
+Know these first:
+
+- **The allowance.** Oracle's documents say 4 cores and 24 GB in total. Reports from mid 2026 say new free accounts
+  get 2 cores and 12 GB. Either is enough: the stack uses about 5.6 GB. Check your account's limits page.
+- **A card is needed to sign up.** It verifies you; Always Free resources are not charged.
+- **The home region can't be changed later**, and popular regions often say "Out of capacity" for A1. Pick a less busy
+  region, or try again at another time of day.
+- **Idle servers may be stopped.** Oracle may reclaim an Always Free server that looks idle for 7 days (low CPU, and
+  for A1 also low memory and network). This stack keeps about half the memory in use, but check your e-mail for
+  warnings. Upgrading the account to Pay As You Go removes the idle rule and still costs nothing within the free
+  limits. Set a budget alert of 1 if you do.
+
+**A. Make the server.** In the Oracle console: Compute, Instances, Create instance.
+
+- Image: **Ubuntu 24.04** (the aarch64 one). Shape: **VM.Standard.A1.Flex**, as many cores and as much memory as
+  your free limit allows.
+- Networking: keep "assign a public IPv4 address". Add your SSH public key.
+- Boot volume: 100 GB (the free total is 200 GB).
+
+**B. Open ports 80 and 443. Oracle needs this twice:**
+
+1. In the console: the instance's subnet, its security list, **Add ingress rules**: source `0.0.0.0/0`, TCP, ports
+   `80,443`; and one more for UDP port `443`.
+2. On the server itself, Oracle's Ubuntu image has its own iptables rules that block everything but SSH. Don't use
+   `ufw` here. Instead:
+
+```sh
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+sudo iptables -I INPUT 6 -p udp --dport 443 -j ACCEPT
+sudo netfilter-persistent save
+```
+
+**C. Get the name.** Sign in at duckdns.org, add a subdomain, and type the server's public IP address next to it.
+
+**D. Continue with the steps below**: skip step 3 (the firewall is done), and run
+`./deploy.sh init yourname.duckdns.org`.
+
 ## Steps
 
 **1. Point the domain at the server.** In your DNS provider, add an `A` record from the name you want (for example
@@ -65,7 +108,7 @@ it. To use the agents, add your key to `.env` on the server (`GEMINI_API_KEY=...
 ./deploy.sh status    # wait until every service says "healthy"
 ```
 
-Then open `https://tilt.example.com`.
+Then open `https://tilt.example.com` (or your duckdns.org name).
 
 ## Every day
 
